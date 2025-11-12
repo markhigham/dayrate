@@ -1,0 +1,146 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Vanilla JS Stopwatch</title>
+<style>
+  :root {
+    font:
+      16px/1.4 system-ui,
+      sans-serif;
+  }
+  .wrap {
+    display: grid;
+    place-items: center;
+    min-height: 100svh;
+    gap: 1rem;
+  }
+  .time {
+    font-variant-numeric: tabular-nums;
+    font-size: clamp(2rem, 8vw, 5rem);
+  }
+  .controls {
+    display: flex;
+    gap: 0.5rem;
+  }
+  button {
+    padding: 0.6rem 1rem;
+    border: 1px solid #ccc;
+    border-radius: 0.6rem;
+    background: #f7f7f7;
+    cursor: pointer;
+  }
+  button:active {
+    transform: translateY(1px);
+  }
+  ol {
+    margin: 0;
+    padding-left: 1.5rem;
+    max-width: 30rem;
+  }
+</style>
+
+<div class="wrap">
+  <div class="time" id="display">00:00.000</div>
+  <div id="totals">XXX</div>
+  <div class="controls">
+    <button id="startStop">Start</button>
+    <button id="lap" disabled>Lap</button>
+    <button id="reset" disabled>Reset</button>
+  </div>
+  <ol id="laps"></ol>
+</div>
+
+<script>
+  (() => {
+    const display = document.getElementById("display");
+    const totals = document.getElementById("totals");
+    const startStopBtn = document.getElementById("startStop");
+    const resetBtn = document.getElementById("reset");
+    const lapBtn = document.getElementById("lap");
+    const lapsEl = document.getElementById("laps");
+
+    let running = false;
+    let startTime = 0; // performance.now() when (re)started
+    let elapsedBase = 0; // accumulated ms from previous runs
+    let rafId = null;
+
+    function fmt(ms) {
+      const totalMs = Math.floor(ms);
+      const minutes = Math.floor(totalMs / 60000);
+      const seconds = Math.floor((totalMs % 60000) / 1000);
+      const millis = totalMs % 1000;
+      return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}.${String(millis).padStart(3, "0")}`;
+    }
+
+    function calculate(elapsed) {
+      const dayRate = 750;
+      const hoursPerDay = 7;
+
+      const participants = 8;
+
+      const secondRate = dayRate / hoursPerDay / 60 / 60;
+
+      const burnRate = (elapsed / 1000) * secondRate;
+
+      return Math.floor(burnRate);
+    }
+
+    function tick() {
+      const now = performance.now();
+      const elapsed = elapsedBase + (running ? now - startTime : 0);
+      display.textContent = fmt(elapsed);
+
+      totals.textContent = calculate(elapsed);
+
+      rafId = requestAnimationFrame(tick);
+    }
+
+    function start() {
+      if (running) return;
+      running = true;
+      startTime = performance.now();
+      startStopBtn.textContent = "Stop";
+      lapBtn.disabled = false;
+      resetBtn.disabled = false;
+    }
+
+    function stop() {
+      if (!running) return;
+      running = false;
+      elapsedBase += performance.now() - startTime;
+      startStopBtn.textContent = "Start";
+    }
+
+    function reset() {
+      running = false;
+      elapsedBase = 0;
+      startStopBtn.textContent = "Start";
+      lapBtn.disabled = true;
+      resetBtn.disabled = true;
+      lapsEl.innerHTML = "";
+    }
+
+    function currentElapsed() {
+      return elapsedBase + (running ? performance.now() - startTime : 0);
+    }
+
+    function addLap() {
+      const li = document.createElement("li");
+      li.textContent = fmt(currentElapsed());
+      lapsEl.prepend(li);
+    }
+
+    // Button events
+    startStopBtn.addEventListener("click", () => (running ? stop() : start()));
+    resetBtn.addEventListener("click", reset);
+    lapBtn.addEventListener("click", addLap);
+
+    // Keep the display updating (rAF pauses in bg tabs; accuracy is preserved by performance.now math)
+    rafId = requestAnimationFrame(tick);
+
+    // Optional: pause visual updates when hidden to save a tiny bit of work
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) cancelAnimationFrame(rafId);
+      else rafId = requestAnimationFrame(tick);
+    });
+  })();
+</script>
